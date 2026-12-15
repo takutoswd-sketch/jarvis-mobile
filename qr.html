@@ -1,0 +1,32 @@
+<!DOCTYPE html>
+<html lang="ja"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex"><title>JARVIS をiPhoneで開く</title>
+<style>
+body{margin:0;background:#f2efe7;color:#26282b;font:18px/1.7 system-ui,sans-serif;display:flex;flex-direction:column;align-items:center;padding:32px 16px}
+h1{font-size:22px;margin:0 0 8px}
+p{margin:4px 0;text-align:center}
+#qr{background:#fff;padding:16px;border-radius:12px;margin:20px 0}
+#qr img{display:block;width:320px;height:320px;image-rendering:pixelated}
+.small{font-size:14px;color:#6b7178}
+</style>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.4.4/qrcode.min.js"></script>
+</head><body>
+<h1>iPhoneでJARVISを開く</h1>
+<p>iPhoneのカメラをこの四角に向けてください。</p>
+<p>画面に出る黄色い「safari」の文字を押すと開きます。</p>
+<div id="qr"></div>
+<p class="small" id="msg"></p>
+<script>
+(function(){
+  // 合言葉は # のうしろにあるので、サーバーには送られない。読んだらすぐアドレスから消す
+  var m=location.hash.match(/t=([0-9a-zA-Z]+)/), t=m?m[1]:'';
+  try{ history.replaceState(null,'',location.pathname); }catch(e){}
+  if(!t){ document.getElementById('msg').textContent='合言葉がありません。もう一度開き直してください。'; return; }
+  var url='https://takutoswd-sketch.github.io/jarvis-mobile/#t='+t;
+  var q=qrcode(0,'M'); q.addData(url); q.make();
+  document.getElementById('qr').innerHTML=q.createImgTag(8,0);
+  document.getElementById('msg').textContent='開けたら、このページは閉じてかまいません。';
+})();
+</script>
+</body></html>
