@@ -56,7 +56,7 @@ h2{font-size:14px;font-weight:500;color:var(--sub);margin:20px 0 6px}
 var API="https://script.google.com/macros/s/AKfycbxcBvQGioaxUQ_cCUvfxcESNsrBB2Id3ihYkMITKlnGRSm4R21fkdF2FyEIIYH7oiotPQ/exec?m=mobileapi";
 var TOKEN="";   // 合言葉：URLの #t= を最優先。保存できない画面（プライベートなど）でもその回は使える（2026-12-15）
 var mh=decodeURIComponent(location.hash||'').match(/t=([0-9a-zA-Z]+)/);
-if(mh){ TOKEN=mh[1]; try{localStorage.setItem('jvm_t',TOKEN);}catch(e){} try{document.cookie='jvm_t='+TOKEN+';max-age=31536000;path=/jarvis-mobile;secure;samesite=strict';}catch(e){} try{history.replaceState(null,'',location.pathname);}catch(e){} }
+if(mh){ TOKEN=mh[1]; try{localStorage.setItem('jvm_t',TOKEN);}catch(e){} try{document.cookie='jvm_t='+TOKEN+';max-age=31536000;path=/jarvis-mobile;secure;samesite=strict';}catch(e){} }   // アドレスの #t= は消さない（iPhoneでChromeからSafariへURLをコピーしても合言葉が付いたままになるように 2026-12-15）
 if(!TOKEN){ try{TOKEN=localStorage.getItem('jvm_t')||'';}catch(e){} }
 if(!TOKEN){ var mc=document.cookie.match(/(?:^|; )jvm_t=([0-9a-zA-Z]+)/); if(mc) TOKEN=mc[1]; }
 function call(fn,p){return fetch(API,{method:'POST',body:JSON.stringify({t:TOKEN,fn:fn,p:p||{}})}).then(function(r){return r.json();}).then(function(j){if(!j.ok)throw new Error(j.error);return j.r;});}
