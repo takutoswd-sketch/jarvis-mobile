@@ -1,0 +1,166 @@
+<!DOCTYPE html>
+<html lang="ja"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex"><title>JARVIS</title>
+<meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="JARVIS">
+<link href="https://fonts.googleapis.com/css2?family=Zen+Kaku+Gothic+New:wght@400;500;700&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#f2efe7;--mid:#ece8dd;--panel:#fdfcf8;--line:#e5e0d4;--ink:#26282b;--sub:#6b7178;--faint:#9aa0a6;--ac:#7a5a33;--ac-lit:#b98d5a;--ac-faint:#f3ecdf;--cbg:#20242b;--cink:#e6e9ee;--ease:cubic-bezier(.25,.9,.3,1)}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.7 "Zen Kaku Gothic New",system-ui,sans-serif;-webkit-text-size-adjust:100%}
+button,select,input{font:inherit;color:inherit}
+.wrap{padding:16px 16px calc(32px + env(safe-area-inset-bottom))}
+header{display:flex;align-items:center;gap:12px}
+h1{font-size:20px;margin:0;letter-spacing:.02em}
+.status{font-size:13px;color:var(--sub);line-height:1.5}
+.status b{color:var(--ink);font-weight:500}
+.mic{margin-left:auto;width:64px;height:64px;border-radius:50%;border:0;background:var(--ac);color:#fff;display:grid;place-items:center;flex:none}
+.mic svg{width:26px;height:26px}
+.mic.on{background:var(--ac-lit);animation:breath 2.4s var(--ease) infinite}
+@keyframes breath{50%{box-shadow:0 0 0 10px var(--ac-faint)}}
+.row{display:flex;gap:8px;margin-top:12px}
+select,.btn{min-height:44px;border:1px solid var(--line);background:var(--panel);border-radius:10px;padding:0 12px;font-size:15px}
+select{flex:1}
+.jarvis{background:var(--cbg);color:var(--cink);border-radius:14px;padding:14px 16px;margin-top:16px;display:none}
+.jarvis.show{display:block;animation:rise .6s var(--ease)}
+.jarvis .q{font-size:13px;opacity:.7;margin:0 0 4px}.jarvis .a{margin:0;white-space:pre-wrap}
+h2{font-size:14px;font-weight:500;color:var(--sub);margin:20px 0 6px}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:10px 12px;margin-bottom:8px;animation:rise .6s var(--ease) both}
+.card p{margin:0}.card .why{font-size:13px;color:var(--sub)}.card .say{font-size:14px;color:var(--ac);margin-top:2px}
+.empty{font-size:14px;color:var(--faint);margin:0}
+.log{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:12px;max-height:38vh;overflow-y:auto}
+.log p{margin:0 0 6px;font-size:15px}.log time{font-size:12px;color:var(--faint);margin-right:6px}.log .partial{color:var(--faint)}
+.note{font-size:13px;color:var(--sub);margin:8px 0 0}
+.err{color:var(--ac)}
+@keyframes rise{from{opacity:0;transform:translateY(6px)}}
+@media(prefers-reduced-motion:reduce){.mic.on,.card,.jarvis.show{animation:none}}
+</style></head><body><div class="wrap">
+<header>
+  <div><h1>JARVIS</h1><div class="status" id="status"><b>待機中</b>　マイクを押すと聞き取ります</div></div>
+  <button class="mic" id="mic" aria-label="聞き取り開始"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg></button>
+</header>
+<div class="row">
+  <select id="mode" aria-label="種類"><option value="call">電話</option><option value="client">施主ヒアリング</option><option value="site">現場定例</option><option value="consult">AIコンサル</option><option value="gov">役所への問い合わせ</option><option value="free">その他</option></select>
+  <select id="caseSel" aria-label="案件"><option value="">案件なし</option></select>
+</div>
+<p class="note err" id="note" hidden></p>
+<div class="jarvis" id="jarvis"><p class="q" id="jq"></p><p class="a" id="ja"></p></div>
+<h2>次に聞くこと</h2><div id="asks"><p class="empty">会話が進むと、聞き漏れを3件まで出します。</p></div>
+<h2>答えの候補・食い違い</h2><div id="adv"><p class="empty">相手の質問への答え方や、念押しすべき点が出ます。</p></div>
+<h2>聞いた言葉</h2><div class="log" id="log"><p class="empty">「ジャービス、〇〇は？」と呼ぶと、すぐ答えます。</p></div>
+<div class="row"><button class="btn" id="adviseBtn">今すぐ助言</button><button class="btn" id="saveBtn">終了して保存</button><button class="btn" id="clearBtn">消す</button></div>
+<p class="note" id="saveNote"></p>
+</div>
+<script>
+(function(){
+var API="https://script.google.com/macros/s/AKfycbxcBvQGioaxUQ_cCUvfxcESNsrBB2Id3ihYkMITKlnGRSm4R21fkdF2FyEIIYH7oiotPQ/exec?m=mobileapi";
+var TOKEN=""; try{var mh=location.hash.match(/t=([0-9a-f]+)/); if(mh){localStorage.setItem('jvm_t',mh[1]); history.replaceState(null,'',location.pathname);} TOKEN=localStorage.getItem('jvm_t')||'';}catch(e){}
+function call(fn,p){return fetch(API,{method:'POST',body:JSON.stringify({t:TOKEN,fn:fn,p:p||{}})}).then(function(r){return r.json();}).then(function(j){if(!j.ok)throw new Error(j.error);return j.r;});}
+var CASES=[];
+var $=function(id){return document.getElementById(id);};
+var SR=window.SpeechRecognition||window.webkitSpeechRecognition;
+var S={lines:[],asks:[],answers:[],conflicts:[],sent:0,seq:0};
+try{var sv=JSON.parse(localStorage.getItem('jvm_s')||'null'); if(sv&&sv.lines) S=sv;}catch(e){}
+var rec=null,want=false,listening=false,interim='',busy=false,wl=null,restarts=[];
+function save(){try{localStorage.setItem('jvm_s',JSON.stringify(S));}catch(e){}}
+function pad(n){return (n<10?'0':'')+n;}
+function el(t,c,x){var e=document.createElement(t);if(c)e.className=c;if(x!=null)e.textContent=x;return e;}
+function status(b,t){var s=$('status');s.textContent='';s.appendChild(el('b',null,b));s.appendChild(document.createTextNode('　'+t));}
+function note(t){var n=$('note');n.hidden=!t;n.textContent=t||'';}
+try{var m=localStorage.getItem('jvm_mode');if(m)$('mode').value=m;}catch(e){}
+if(!TOKEN){note('合言葉つきのURLから一度開いてください。');}
+else call('cases').then(function(list){CASES=list||[];CASES.forEach(function(c){var o=el('option',null,c.code+'　'+c.name);o.value=c.code;$('caseSel').appendChild(o);});try{var cc=localStorage.getItem('jvm_case');if(cc)$('caseSel').value=cc;}catch(e){}}).catch(function(e){note('案件一覧を取れませんでした（'+(e&&e.message)+'）');});
+$('mode').onchange=function(){try{localStorage.setItem('jvm_mode',$('mode').value);}catch(e){}};
+$('caseSel').onchange=function(){try{localStorage.setItem('jvm_case',$('caseSel').value);}catch(e){}};
+
+function renderLog(){
+  var L=$('log');L.textContent='';
+  if(!S.lines.length&&!interim){L.appendChild(el('p','empty','「ジャービス、〇〇は？」と呼ぶと、すぐ答えます。'));return;}
+  S.lines.forEach(function(l){var p=el('p');p.appendChild(el('time',null,l.t));p.appendChild(document.createTextNode(l.text));L.appendChild(p);});
+  if(interim)L.appendChild(el('p','partial',interim));
+  L.scrollTop=L.scrollHeight;
+}
+function renderAdv(){
+  var A=$('asks');A.textContent='';
+  var open=S.asks.filter(function(a){return !a.done;}).slice(0,3);
+  if(!open.length)A.appendChild(el('p','empty','会話が進むと、聞き漏れを3件まで出します。'));
+  open.forEach(function(a,i){var c=el('div','card');c.style.animationDelay=(i*80)+'ms';c.appendChild(el('p',null,a.q));if(a.say)c.appendChild(el('p','say','「'+a.say.replace(/^「|」$/g,'')+'」'));c.onclick=function(){a.done=true;renderAdv();save();};A.appendChild(c);});
+  var D=$('adv');D.textContent='';
+  if(!S.answers.length&&!S.conflicts.length)D.appendChild(el('p','empty','相手の質問への答え方や、念押しすべき点が出ます。'));
+  S.answers.forEach(function(a){var c=el('div','card');c.appendChild(el('p','why',a.topic));c.appendChild(el('p',null,a.text));D.appendChild(c);});
+  S.conflicts.slice(0,2).forEach(function(x){var c=el('div','card');c.appendChild(el('p','why','念押し'));c.appendChild(el('p',null,x));D.appendChild(c);});
+}
+function transcript(){return S.lines.map(function(l){return '['+l.t+'] '+l.text;}).join('\n');}
+function payload(){return {mode:$('mode').value,caseCode:$('caseSel').value,memo:'',transcript:transcript(),asks:S.asks.filter(function(a){return !a.done;}).map(function(a){return {id:a.id,q:a.q};})};}
+function addLine(text){
+  text=String(text||'').trim(); if(!text) return;
+  var last=S.lines[S.lines.length-1]; if(last&&last.text===text) return;
+  var d=new Date(); S.lines.push({t:pad(d.getHours())+':'+pad(d.getMinutes()),text:text}); interim=''; renderLog(); save();
+  var m=text.match(/(?:ジャービス|じゃーびす|ジャーヴィス|jarvis)[、,，\s]*(.*)$/i); if(m) ask(m[1]||text);
+}
+function ask(q){
+  $('jarvis').classList.add('show');$('jq').textContent='問い：'+q;$('ja').textContent='考えています…';
+  var p=payload();p.q=q;
+  call('ask',p).then(function(t){$('ja').textContent=t;}).catch(function(e){$('ja').textContent='答えを取得できませんでした（'+(e&&e.message)+'）';});
+}
+function advise(force){
+  if(busy) return; var newText=S.lines.slice(S.sent).map(function(l){return l.text;}).join('');
+  if(!S.lines.length||(!force&&newText.length<30)) return;
+  busy=true; var upto=S.lines.length;
+  call('advise',payload()).then(function(r){
+    busy=false; S.sent=upto; r=r||{};
+    (r.resolved||[]).forEach(function(x){S.asks.forEach(function(a){if(String(a.id)===String(x.id))a.done=true;});});
+    (r.asks||[]).slice(0,2).forEach(function(a){if(a&&a.q&&!S.asks.some(function(y){return y.q===a.q;}))S.asks.unshift({id:'m'+(++S.seq),q:String(a.q),say:String(a.say||''),done:false});});
+    if((r.answers||[]).length)S.answers=r.answers.filter(function(a){return a&&a.text;}).slice(0,2).map(function(a){return {topic:String(a.topic||''),text:String(a.text)};});
+    (r.conflicts||[]).forEach(function(c){c=String(c);if(c&&S.conflicts.indexOf(c)<0)S.conflicts.unshift(c);});
+    S.conflicts=S.conflicts.slice(0,4); renderAdv(); save();
+  }).catch(function(e){busy=false;note('助言を取れませんでした（'+(e&&e.message)+'）');});
+}
+setInterval(function(){if(listening)advise(false);},30000);
+
+function lock(){try{if(navigator.wakeLock)navigator.wakeLock.request('screen').then(function(w){wl=w;}).catch(function(){});}catch(e){}}
+function begin(){
+  try{
+    rec=new SR(); rec.lang='ja-JP'; rec.continuous=true; rec.interimResults=true;
+    rec.onstart=function(){listening=true;$('mic').classList.add('on');status('聞き取り中','30秒ごとに助言します');note('');};
+    rec.onresult=function(e){var it='';for(var i=e.resultIndex;i<e.results.length;i++){var r=e.results[i];if(r.isFinal)addLine(r[0].transcript);else it+=r[0].transcript;}interim=it;renderLog();};
+    rec.onerror=function(e){
+      if(e.error==='not-allowed'||e.error==='service-not-allowed'){want=false;note('マイクか音声認識が許可されていません。iPhoneの「設定」→「アプリ」→「Safari」→「マイク」を許可し、「設定」→「一般」→「キーボード」→「音声入力」をオンにしてください。');}
+      else if(e.error!=='no-speech'&&e.error!=='aborted'){note('聞き取りが途切れました（'+e.error+'）。自動でつなぎ直します。');}
+    };
+    rec.onend=function(){
+      if(interim){addLine(interim);interim='';}
+      listening=false;$('mic').classList.remove('on');
+      if(want&&document.visibilityState==='visible'){
+        var now=Date.now();restarts=restarts.filter(function(x){return now-x<60000;});restarts.push(now);
+        if(restarts.length>20){want=false;status('止まりました','マイクを押すと再開します');return;}
+        status('つなぎ直しています','少しお待ちください');setTimeout(function(){if(want)begin();},250);
+      }else if(want){status('止まりました','画面に戻ると再開します');}
+      else{status('停止中','マイクを押すと再開します');advise(false);}
+    };
+    rec.start();
+  }catch(e){note('聞き取りを始められませんでした（'+(e&&e.message)+'）');}
+}
+$('mic').onclick=function(){
+  if(!SR){note('この画面では音声認識が使えません。iPhoneのSafariでこのページを開いてください。');return;}
+  if(want){want=false;try{rec&&rec.stop();}catch(e){}try{wl&&wl.release();}catch(e){}return;}
+  want=true;restarts=[];lock();begin();
+};
+document.addEventListener('visibilitychange',function(){if(document.visibilityState==='visible'&&want&&!listening){lock();begin();}});
+$('adviseBtn').onclick=function(){advise(true);};
+$('saveBtn').onclick=function(){
+  if(!S.lines.length){$('saveNote').textContent='まだ記録がありません。';return;}
+  if(want){want=false;try{rec&&rec.stop();}catch(e){}}
+  $('saveNote').textContent='ドライブに保存しています…';
+  call('save',{text:transcript(),caseCode:$('caseSel').value}).then(function(r){var n=$('saveNote');n.textContent='保存しました：'+r.name+'　';if(/^https:\/\//.test(r.url)){var a=el('a',null,'開く');a.href=r.url;a.target='_blank';n.appendChild(a);}n.appendChild(document.createTextNode('　PCのJARVISの「貼った文字起こしから議事録」で議事録にできます。'));})
+    .catch(function(e){$('saveNote').textContent='保存できませんでした（'+(e&&e.message)+'）';});
+};
+var armed=false;
+$('clearBtn').onclick=function(){
+  if(!armed){armed=true;$('saveNote').textContent='もう一度押すと、記録を消して始め直します。';setTimeout(function(){armed=false;},4000);return;}
+  armed=false;S={lines:[],asks:[],answers:[],conflicts:[],sent:0,seq:0};save();renderLog();renderAdv();$('jarvis').classList.remove('show');$('saveNote').textContent='';
+};
+if(!SR)note('この画面では音声認識が使えません。iPhoneのSafariでこのページを開いてください。');
+renderLog();renderAdv();
+})();
+</script></body></html>
